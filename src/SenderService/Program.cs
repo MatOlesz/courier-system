@@ -1,22 +1,32 @@
+using Microsoft.EntityFrameworkCore;
+using SenderService.Data;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
+//Stały port 5001 dla modułu Nadawcy
+builder.WebHost.UseUrls("http://localhost:5001");
 
 builder.Services.AddControllers();
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+
+//Połączenie z bazą sender_db w kontenerze PostgreSQL
+var connectionString = "Host=localhost;Port=5432;Database=sender_db;Username=admin;Password=password";
+builder.Services.AddDbContext<SenderDbContext>(options =>
+    options.UseNpgsql(connectionString));
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
+//Automatyczne utworzenie tabel w bazie przy starcie aplikacji
+using (var scope = app.Services.CreateScope())
 {
-    app.MapOpenApi();
+    var db = scope.ServiceProvider.GetRequiredService<SenderDbContext>();
+    db.Database.EnsureCreated();
 }
 
-app.UseHttpsRedirection();
-
-app.UseAuthorization();
+//Włączamy Swaggera (interfejs testowy w przeglądarce)
+app.UseSwagger();
+app.UseSwaggerUI();
 
 app.MapControllers();
 
