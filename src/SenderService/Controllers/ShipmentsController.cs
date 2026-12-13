@@ -1,30 +1,31 @@
+using CourierSystem.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SenderService.Data;
 using SenderService.Models;
+using SenderService.Services;
 
 namespace SenderService.Controllers;
 
 [ApiController]
-[Route("api/[controller]")] //Adres to: /api/shipments
+[Route("api/[controller]")]
 public class ShipmentsController : ControllerBase
 {
     private readonly SenderDbContext _db;
+    private readonly KafkaProducerService _kafka;
 
-    //Wstrzykiwanie zależności (Dependency Injection) - ASP.NET sam podaje nam obiekt bazy danych
-    public ShipmentsController(SenderDbContext db)
+    public ShipmentsController(SenderDbContext db, KafkaProducerService kafka)
     {
         _db = db;
+        _kafka = kafka;
     }
 
-    //Dane, które musi wysłać użytkownik przy nadawaniu paczki i że nie podaje id, status i tracking number
     public record CreateShipmentRequest(string RecipientName, string RecipientAddress);
 
-    //POST /api/shipments - tworzy nową paczkę, generuje jej numer i zapisuje w bazie danych
+    //POST /api/shipments - rejestracja nowej przesyłki oraz publikacja zdarzenia w Kafce
     [HttpPost]
     public async Task<IActionResult> CreateShipment([FromBody] CreateShipmentRequest request)
     {
-        //Generujemy czytelny, unikalny numer przesyłki (pierwsze 8 znaków losowego GUID-a)
         var trackingNumber = $"PKG-{Guid.NewGuid().ToString()[..8].ToUpper()}";
 
         var shipment = new Shipment
@@ -36,14 +37,26 @@ public class ShipmentsController : ControllerBase
             CreatedAt = DateTime.UtcNow
         };
 
+        //1. Zapisanie paczki w lokalnej bazie sender_db
         _db.Shipments.Add(shipment);
-        await _db.SaveChangesAsync(); //Zapis do PostgreSQL (wykonuje SQL INSERT)
+        await _db.SaveChangesAsync();
 
-        //Zwracamy kod 201 Created oraz utworzoną paczkę wraz z nadanym numerem
+        //Tworzenie zdarzenia z unikalnym EventId i wysyłanie jej do Kafki
+        var shipmentEvent = new ShipmentEvent
+        {
+            EventId = Guid.NewGuid(),
+            EventType = EventTypes.ShipmentCreated,
+            TrackingNumber = shipment.TrackingNumber,
+            OccurredAt = shipment.CreatedAt,
+            RecipientName = shipment.RecipientName,
+            RecipientAddress = shipment.RecipientAddress
+        };
+
+        await _kafka.PublishEventAsync(shipmentEvent);
+
         return CreatedAtAction(nameof(GetAll), new { id = shipment.Id }, shipment);
     }
 
-    //GET /api/shipments - zwraca listę wszystkich nadanych przesyłek
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {

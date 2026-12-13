@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SenderService.Data;
+using SenderService.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,6 +15,8 @@ builder.Services.AddSwaggerGen();
 var connectionString = "Host=localhost;Port=5432;Database=sender_db;Username=admin;Password=password";
 builder.Services.AddDbContext<SenderDbContext>(options =>
     options.UseNpgsql(connectionString));
+
+builder.Services.AddSingleton<KafkaProducerService>();
 
 var app = builder.Build();
 
