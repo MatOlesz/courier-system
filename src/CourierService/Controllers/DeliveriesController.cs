@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace CourierService.Controllers;
+public record FailDeliveryRequest(string Reason);
 
 [ApiController]
 [Route("api/[controller]")]
@@ -59,9 +60,9 @@ public class DeliveriesController : ControllerBase
         return Ok(delivery);
     }
 
-    //POST /api/deliveries/{trackingNumber}/deliver - kurier doręcza paczkę odbiorcy
-    [HttpPost("{trackingNumber}/deliver")]
-    public async Task<IActionResult> Deliver(string trackingNumber)
+    //POST /api/deliveries/{trackingNumber}/fail - nieudana próba doręczenia (po 3 próbie następujeautomatyczny zwrot)
+    [HttpPost("{trackingNumber}/fail")]
+    public async Task<IActionResult> FailDelivery(string trackingNumber, [FromBody] FailDeliveryRequest request)
     {
         var delivery = await _db.Deliveries
             .FirstOrDefaultAsync(d => d.TrackingNumber == trackingNumber);
@@ -70,20 +71,40 @@ public class DeliveriesController : ControllerBase
             return NotFound(new { Message = "Nie znaleziono paczki." });
 
         if (delivery.Status != "PickedUp")
-            return BadRequest(new { Message = $"Nie można doręczyć paczki w statusie: {delivery.Status}" });
+            return BadRequest(new { Message = $"Nie można zgłosić nieudanej próby dla paczki w statusie: {delivery.Status}" });
 
-        delivery.Status = "Delivered";
+        delivery.FailedAttempts++;
         delivery.UpdatedAt = DateTime.UtcNow;
-        await _db.SaveChangesAsync();
 
+        var reasonText = string.IsNullOrWhiteSpace(request.Reason) ? "Odbiorca nieobecny" : request.Reason;
+
+        //1.Zawsze wysyła zdarzenie o nieudanej próbie doręczenia
         await _kafka.PublishEventAsync(new ShipmentEvent
         {
             EventId = Guid.NewGuid(),
-            EventType = EventTypes.ShipmentDelivered,
+            EventType = EventTypes.DeliveryAttemptFailed,
             TrackingNumber = delivery.TrackingNumber,
             OccurredAt = delivery.UpdatedAt,
-            Details = "Przesyłka doręczona do odbiorcy"
+            Details = $"{reasonText} (próba {delivery.FailedAttempts}/3)"
         });
+
+        //2.Jeśli to była 3. nieudana próba - zmienia status na Returned i wysyła zdarzenie zwrotu
+        if (delivery.FailedAttempts >= 3)
+        {
+            delivery.Status = "Returned";
+            delivery.UpdatedAt = DateTime.UtcNow;
+
+            await _kafka.PublishEventAsync(new ShipmentEvent
+            {
+                EventId = Guid.NewGuid(),
+                EventType = EventTypes.ShipmentReturned,
+                TrackingNumber = delivery.TrackingNumber,
+                OccurredAt = delivery.UpdatedAt,
+                Details = "Przekroczono limit 3 prób doręczenia — zwrot przesyłki do nadawcy"
+            });
+        }
+
+        await _db.SaveChangesAsync();
 
         return Ok(delivery);
     }
