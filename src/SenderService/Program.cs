@@ -17,6 +17,7 @@ builder.Services.AddDbContext<SenderDbContext>(options =>
     options.UseNpgsql(connectionString));
 
 builder.Services.AddSingleton<KafkaProducerService>();
+builder.Services.AddHostedService<KafkaConsumerService>();
 
 var app = builder.Build();
 
@@ -25,9 +26,17 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<SenderDbContext>();
     db.Database.EnsureCreated();
+
+    //Upewnienie się, że tabela ProcessedEvents istnieje nawet w już utworzonej bazie
+    db.Database.ExecuteSqlRaw("""
+        CREATE TABLE IF NOT EXISTS "ProcessedEvents" (
+            "EventId" uuid PRIMARY KEY,
+            "ProcessedAt" timestamp with time zone NOT NULL
+        );
+        """);
 }
 
-//Włączamy Swaggera (interfejs testowy w przeglądarce)
+//Włączenie Swaggera (interfejs testowy w przeglądarce)
 app.UseSwagger();
 app.UseSwaggerUI();
 

@@ -12,4 +12,5 @@ public class SenderDbContext : DbContext
 
     //Reprezentuje tabelę Shipments w bazie danych
     public DbSet<Shipment> Shipments => Set<Shipment>();
+    public DbSet<ProcessedEvent> ProcessedEvents => Set<ProcessedEvent>();
 }
