@@ -59,7 +59,36 @@ public class DeliveriesController : ControllerBase
 
         return Ok(delivery);
     }
+    // POST /api/deliveries/{trackingNumber}/deliver - kurier doręcza paczkę odbiorcy
+    [HttpPost("{trackingNumber}/deliver")]
+    public async Task<IActionResult> Deliver(string trackingNumber)
+    {
+        var delivery = await _db.Deliveries
+            .FirstOrDefaultAsync(d => d.TrackingNumber == trackingNumber);
 
+        if (delivery is null)
+            return NotFound(new { Message = "Nie znaleziono paczki." });
+
+        if (delivery.Status != "PickedUp")
+            return BadRequest(new { Message = $"Nie można doręczyć paczki w statusie: {delivery.Status}" });
+
+        delivery.Status = "Delivered";
+        delivery.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
+        await _kafka.PublishEventAsync(new ShipmentEvent
+        {
+            EventId = Guid.NewGuid(),
+            EventType = EventTypes.ShipmentDelivered,
+            TrackingNumber = delivery.TrackingNumber,
+            OccurredAt = delivery.UpdatedAt,
+            Details = "Przesyłka doręczona do odbiorcy"
+        });
+
+        return Ok(delivery);
+    }
+
+    
     //POST /api/deliveries/{trackingNumber}/fail - nieudana próba doręczenia (po 3 próbie następujeautomatyczny zwrot)
     [HttpPost("{trackingNumber}/fail")]
     public async Task<IActionResult> FailDelivery(string trackingNumber, [FromBody] FailDeliveryRequest request)
@@ -100,7 +129,7 @@ public class DeliveriesController : ControllerBase
                 EventType = EventTypes.ShipmentReturned,
                 TrackingNumber = delivery.TrackingNumber,
                 OccurredAt = delivery.UpdatedAt,
-                Details = "Przekroczono limit 3 prób doręczenia — zwrot przesyłki do nadawcy"
+                Details = "Przekroczono limit 3 prób doręczenia, zwrot przesyłki do nadawcy"
             });
         }
 
