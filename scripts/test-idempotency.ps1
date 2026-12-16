@@ -8,12 +8,12 @@ $timestamp = (Get-Date).ToUniversalTime().ToString("o")
 $json = "{`"EventId`":`"$eventId`",`"EventType`":`"ShipmentCreated`",`"TrackingNumber`":`"$trackingNumber`",`"OccurredAt`":`"$timestamp`",`"RecipientName`":`"Test Duplikatu`",`"RecipientAddress`":`"ul. Testowa 1`"}"
 
 Write-Host "Wysyłam zdarzenie z EventId: $eventId (PRÓBA 1)..." -ForegroundColor Cyan
-"$trackingNumber`:$json" | docker exec -i kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic shipment-events --property "parse.key=true" --property "key.separator=:"
+"$trackingNumber`:$json" | docker exec -i courier-kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic shipment-events --property "parse.key=true" --property "key.separator=:"
 
 Start-Sleep -Seconds 1
 
 Write-Host "Wysyłam IDENTYCZNE zdarzenie z tym samym EventId (PRÓBA 2 - DUPLIKAT)..." -ForegroundColor Yellow
-"$trackingNumber`:$json" | docker exec -i kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic shipment-events --property "parse.key=true" --property "key.separator=:"
+"$trackingNumber`:$json" | docker exec -i courier-kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic shipment-events --property "parse.key=true" --property "key.separator=:"
 
 Start-Sleep -Seconds 2
 
