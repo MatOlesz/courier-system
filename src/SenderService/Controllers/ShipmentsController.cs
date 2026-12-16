@@ -56,7 +56,7 @@ public class ShipmentsController : ControllerBase
 
         return CreatedAtAction(nameof(GetAll), new { id = shipment.Id }, shipment);
     }
-
+    // GET /api/shipments - pobranie wszystkich przesyłek z lokalnej bazy sender_db
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {

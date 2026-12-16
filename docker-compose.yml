@@ -1,5 +1,5 @@
 services:
-  # 1. Baza danych PostgreSQL
+  # 1.Baza danych PostgreSQL
   postgres:
     image: postgres:16-alpine
     container_name: courier-postgres
@@ -12,7 +12,7 @@ services:
     volumes:
       - ./docker/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
 
-  # 2. Apache Kafka (w trybie KRaft - bez starego Zookeepera)
+  # 2.Apache Kafka
   kafka:
     image: apache/kafka:3.7.0
     container_name: courier-kafka
@@ -30,10 +30,9 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
-      # 3 partycje - przyda się na obronie do pokazania, że klucz (numer paczki) kieruje zdarzenia na tę samą partycję
       KAFKA_NUM_PARTITIONS: 3
 
-  # 3. Panel WWW do podglądu zdarzeń w Kafce (super pomoc na obronę!)
+  # 3.Panel WWW do podglądu zdarzeń w Kafce
   kafka-ui:
     image: provectuslabs/kafka-ui:latest
     container_name: courier-kafka-ui

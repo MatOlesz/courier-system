@@ -19,7 +19,7 @@ public class KafkaProducerService
 
         _producer = new ProducerBuilder<string, string>(config).Build();
     }
-
+    //Serializacja obiektu ShipmentEvent do JSON i wysyłanie go do Kafki
     public async Task PublishEventAsync(ShipmentEvent shipmentEvent)
     {
         //Zamieniamy obiekt C# na tekst JSON
